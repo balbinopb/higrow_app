@@ -49,7 +49,7 @@ class CameraView extends GetView<CamController> {
 
               SizedBox(height: 16),
 
-              // Capture and Predict Button
+              // Capture and Predict Button  
               ElevatedButton.icon(
                 onPressed: () {
                   controller.captureAndPredict();
@@ -87,3 +87,4 @@ class CameraView extends GetView<CamController> {
     );
   }
 }
+   

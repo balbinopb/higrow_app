@@ -20,7 +20,6 @@ class AuthServices {
       await prefs.setString('token', data['token']);
       return true;
     } else {
-      // print('Register failed: ${response.body}');
       return false;
     }
   }

@@ -21,7 +21,7 @@ class ProfileController extends GetxController {
   @override
   void onInit() {
     super.onInit();
-    loadProfile();
+    // loadProfile();
   }
 
     Future<void> logout() async {
@@ -32,15 +32,15 @@ class ProfileController extends GetxController {
     Get.offAllNamed(Routes.LOGIN);
   }
 
-  Future<void> loadProfile() async {
-    final token = await _authServices.getToken();
-    if (token != null) {
-      final profile = await _authServices.getProfile(token);
-      if (profile != null) {
-        userProfile.value = profile;
-      }
-    }
-  }
+  // Future<void> loadProfile() async {
+  //   final token = await _authServices.getToken();
+  //   if (token != null) {
+  //     final profile = await _authServices.getProfile(token);
+  //     if (profile != null) {
+  //       userProfile.value = profile;
+  //     }
+  //   }
+  // }
 
 
 }

@@ -66,22 +66,27 @@ class ProfileView extends GetView<ProfileController> {
               ],
             ),
             SizedBox(height: 50),
-            Text(
-              controller.username,
-              style: GoogleFonts.inter(
-                color: Colors.black,
-                fontSize: 20,
-                fontWeight: FontWeight.w500,
+            Obx(
+              () => Text(
+                controller.username,
+                style: GoogleFonts.inter(
+                  color: Colors.black,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
-            Text(
-              controller.email,
-              style: GoogleFonts.inter(
-                color: Colors.black,
-                fontSize: 20,
-                fontWeight: FontWeight.w500,
+            Obx(
+              () => Text(
+                controller.email,
+                style: GoogleFonts.inter(
+                  color: Colors.black,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ),
+
             SizedBox(height: 40),
             Container(
               width: 310,
