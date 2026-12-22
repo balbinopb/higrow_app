@@ -1,85 +1,76 @@
-import 'dart:convert';
 import 'package:higrow/app/constants/api_endpoints.dart';
-import 'package:higrow/logger_debugger.dart';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:higrow/app/core/utils/logger.dart';
+import 'package:higrow/app/data/services/api_client.dart';
+import 'package:higrow/app/data/services/token_storage.dart';
 
+/// Authentication and user profile API.
 class AuthServices {
+  AuthServices({ApiClient? client, TokenStorage? tokenStorage})
+    : _client = client ?? ApiClient(),
+      _tokenStorage = tokenStorage ?? TokenStorage();
 
-  // Register user
-  Future<bool> register(String email, String password) async {
-    final response = await http.post(
-      Uri.parse(ApiEndpoints.authRegister),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'email': email, 'password': password}),
-    );
+  final ApiClient _client;
+  final TokenStorage _tokenStorage;
 
-    if (response.statusCode == 201) {
-      final data = jsonDecode(response.body);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('token', data['token']);
-      return true;
-    } else {
-      return false;
-    }
-  }
+  /// Registers a new account and stores its token.
+  ///
+  /// Throws [ApiException] on failure.
+  Future<void> register(String email, String password) =>
+      _authenticate(ApiEndpoints.authRegister, email, password);
 
-  // Login user
-  Future<bool> login(String email, String password) async {
-    final response = await http.post(
-      Uri.parse(ApiEndpoints.authLogin),
-      headers: {'Content-Type': 'application/json'},
-      body: jsonEncode({'email': email, 'password': password}),
-    );
+  /// Logs in and stores the returned token.
+  ///
+  /// Throws [ApiException] on failure.
+  Future<void> login(String email, String password) =>
+      _authenticate(ApiEndpoints.authLogin, email, password);
 
-    logger.d("inside auth services login");
+  /// Returns the current user's profile, or `null` when not logged in or the
+  /// request fails.
+  Future<Map<String, dynamic>?> getProfile() async {
+    final token = await _tokenStorage.read();
+    if (token == null) return null;
 
-    if (response.statusCode == 200) {
-      final data = jsonDecode(response.body);
-      final prefs = await SharedPreferences.getInstance();
-      await prefs.setString('token', data['token']);
-      return true;
-    } else {
-      return false;
-    }
-  }
-
-  Future<Map<String, dynamic>?> getProfile(String token) async {
     try {
-      final response = await http.get(
-        Uri.parse(ApiEndpoints.profile),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-      );
-
-      if (response.statusCode == 200) {
-        return jsonDecode(response.body);
-      } else {
+      final response = await _client.get(ApiEndpoints.profile, token: token);
+      if (!ApiClient.isSuccess(response)) {
+        logger.w('Profile request failed (${response.statusCode})');
         return null;
       }
-    } catch (e) {
+      final data = ApiClient.decode(response);
+      if (data is! Map<String, dynamic>) return null;
+      // Some backends wrap the profile in a "user" object.
+      final user = data['user'];
+      return user is Map<String, dynamic> ? user : data;
+    } on ApiException catch (e) {
+      logger.w('Profile request failed: ${e.message}');
       return null;
     }
   }
 
-  // Logout user
-  Future<void> logout() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.remove('token');
-  }
+  Future<void> logout() => _tokenStorage.clear();
 
-  // Get saved token
-  Future<String?> getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString('token');
-  }
+  Future<String?> getToken() => _tokenStorage.read();
 
-  // Check if user is logged in
-  Future<bool> isLoggedIn() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
-    return token != null;
+  Future<bool> isLoggedIn() async => await _tokenStorage.read() != null;
+
+  Future<void> _authenticate(String url, String email, String password) async {
+    final response = await _client.post(
+      url,
+      body: {'email': email, 'password': password},
+    );
+
+    if (!ApiClient.isSuccess(response)) {
+      throw ApiException(
+        'Authentication failed.',
+        statusCode: response.statusCode,
+      );
+    }
+
+    final data = ApiClient.decode(response);
+    final token = data is Map ? data['token'] : null;
+    if (token is! String || token.isEmpty) {
+      throw const ApiException('Unexpected response from the server.');
+    }
+    await _tokenStorage.save(token);
   }
 }

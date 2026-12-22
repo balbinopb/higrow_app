@@ -3,44 +3,37 @@ import 'package:higrow/app/data/services/auth_services.dart';
 import 'package:higrow/app/routes/app_pages.dart';
 
 class ProfileController extends GetxController {
-  final AuthServices _authServices = AuthServices();
-  final RxMap<String, dynamic> userProfile = <String, dynamic>{}.obs;
-  final isLoggedIn=false.obs;
+  ProfileController({AuthServices? authServices})
+    : _authServices = authServices ?? AuthServices();
 
+  final AuthServices _authServices;
+  final userProfile = <String, dynamic>{}.obs;
+
+  String get email => userProfile['email']?.toString() ?? '';
+
+  /// Display name derived from the e-mail's local part, e.g.
+  /// "jane.doe@mail.com" -> "Jane.doe".
   String get username {
-    final email = userProfile['email'] ?? '';
-    final name = email.contains('@') ? email.split('@')[0] : '';
-    return name.isNotEmpty ? name[0].toUpperCase() + name.substring(1) : '';
-  }
-
-  String get email {
-    final email = userProfile['email'] ?? '';
-    return email;
+    final address = email;
+    final atIndex = address.indexOf('@');
+    if (atIndex <= 0) return '';
+    final name = address.substring(0, atIndex);
+    return name[0].toUpperCase() + name.substring(1);
   }
 
   @override
   void onInit() {
     super.onInit();
-    // loadProfile();
+    loadProfile();
   }
 
-    Future<void> logout() async {
-    await _authServices.logout();
-    isLoggedIn.value = false;
+  Future<void> loadProfile() async {
+    final profile = await _authServices.getProfile();
+    if (profile != null && !isClosed) userProfile.assignAll(profile);
+  }
 
-    await Future.delayed(Duration(milliseconds: 100));
+  Future<void> logout() async {
+    await _authServices.logout();
     Get.offAllNamed(Routes.LOGIN);
   }
-
-  // Future<void> loadProfile() async {
-  //   final token = await _authServices.getToken();
-  //   if (token != null) {
-  //     final profile = await _authServices.getProfile(token);
-  //     if (profile != null) {
-  //       userProfile.value = profile;
-  //     }
-  //   }
-  // }
-
-
 }

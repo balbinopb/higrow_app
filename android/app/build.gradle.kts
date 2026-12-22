@@ -7,7 +7,7 @@ plugins {
 
 android {
     namespace = "com.example.higrow"
-    compileSdk = 35 //flutter.compileSdkVersion
+    compileSdk = 36 //flutter.compileSdkVersion
     ndkVersion = "29.0.13113456" //flutter.ndkVersion
 
     compileOptions {

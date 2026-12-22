@@ -1,5 +1,3 @@
 import 'package:get/get.dart';
 
-class UsageGuideController extends GetxController {
-
-}
+class UsageGuideController extends GetxController {}
