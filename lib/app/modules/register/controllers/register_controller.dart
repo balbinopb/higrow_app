@@ -1,65 +1,12 @@
-import 'package:flutter/widgets.dart';
-import 'package:get/get.dart';
-import 'package:higrow/app/data/services/auth_services.dart';
-import 'package:higrow/app/routes/app_pages.dart';
+import 'package:higrow/app/core/controllers/auth_form_controller.dart';
 
-class RegisterController extends GetxController {
-  final AuthServices _authService = AuthServices();
-
-  var isLoading = false.obs;
-  var isLoggedIn = false.obs;
-  var isObscure = true.obs;
-  var emailError = RxnString();
-  var passwordError = RxnString();
-
-  final emailController = TextEditingController();
-  final passwordController = TextEditingController();
-
-  void validateFormFields() {
-    emailError.value =
-        emailController.text.trim().isEmpty ? 'Email is required' : null;
-    passwordError.value =
-        passwordController.text.trim().isEmpty ? 'Password is required' : null;
-  }
-
-  void checkLoginStatus() async {
-    isLoggedIn.value = await _authService.isLoggedIn();
-  }
-
-  Future<void> register() async {
-    final email = emailController.text.trim();
-    final password = passwordController.text.trim();
-
-    emailError.value = null;
-    passwordError.value = null;
-
-    validateFormFields();
-
-    if (email.isEmpty || password.isEmpty) {
-      return;
-    }
-    isLoading.value = true;
-    final success = await _authService.register(email, password);
-    isLoading.value = false;
-
-    if (success) {
-      isLoggedIn.value = true;
-      Get.offAllNamed(Routes.BOTTOM_NAV_BAR);
-      clearFields();
-    } else {
-      emailError.value = 'Email may already be registered';
-    }
-  }
-
-  void clearFields() {
-    emailController.clear();
-    passwordController.clear();
-  }
+class RegisterController extends AuthFormController {
+  RegisterController({super.authServices});
 
   @override
-  void onClose() {
-    super.onClose();
-    emailController.dispose();
-    passwordController.dispose();
-  }
+  Future<void> authenticate(String email, String password) =>
+      authServices.register(email, password);
+
+  @override
+  void onAuthRejected() => emailError.value = 'Email may already be registered';
 }

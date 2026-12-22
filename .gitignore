@@ -1,13 +1,7 @@
-# not fix yet
-#lib/views/dashboard/
-#lib/views/history/
-
-# new
+# Environment (copy .env.example to .env)
 .env
-logger_debugger.dart
 
-
-
+test/
 
 # Miscellaneous
 *.class

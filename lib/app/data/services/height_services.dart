@@ -1,73 +1,94 @@
-import 'dart:convert';
 import 'dart:io';
+
 import 'package:higrow/app/constants/api_endpoints.dart';
+import 'package:higrow/app/core/utils/logger.dart';
 import 'package:higrow/app/data/models/height_record.dart';
+import 'package:higrow/app/data/services/api_client.dart';
+import 'package:higrow/app/data/services/token_storage.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
+/// Height prediction and measurement history API.
 class HeightServices {
-  Future<String?> uploadAndPredict(File file) async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
+  HeightServices({ApiClient? client, TokenStorage? tokenStorage})
+    : _client = client ?? ApiClient(),
+      _tokenStorage = tokenStorage ?? TokenStorage();
 
-    if (token == null) {
-      throw Exception('Token not found. Please log in again.');
+  final ApiClient _client;
+  final TokenStorage _tokenStorage;
+
+  /// Uploads [file], asks the backend to predict the height and returns it
+  /// formatted as `"<value> cm"`.
+  ///
+  /// Throws [ApiException] on failure.
+  Future<String> uploadAndPredict(File file) async {
+    final token = await _requireToken();
+
+    final upload = await _client.postFile(
+      ApiEndpoints.heightUploadPhoto,
+      field: 'photo',
+      filePath: file.path,
+      token: token,
+    );
+    _ensureSuccess(upload, 'Failed to upload the photo.');
+
+    final uploadData = ApiClient.decode(upload);
+    final id = uploadData is Map ? uploadData['id'] : null;
+    if (id == null) {
+      throw const ApiException('Unexpected response from the server.');
     }
 
-    final uriUpload = Uri.parse(ApiEndpoints.heightUploadPhoto);
-    final uriSubmit = Uri.parse(ApiEndpoints.heightSubmitData);
+    final submit = await _client.post(
+      ApiEndpoints.heightSubmitData,
+      token: token,
+      body: {'id': id},
+    );
+    _ensureSuccess(submit, 'Failed to predict the height.');
 
-    try {
-      var request = http.MultipartRequest('POST', uriUpload);
-      request.headers['Authorization'] = 'Bearer $token';
-      request.files.add(await http.MultipartFile.fromPath('photo', file.path));
-
-      final uploadResponse = await request.send();
-      final resBody = await uploadResponse.stream.bytesToString();
-
-      if (uploadResponse.statusCode != 200) {
-        throw Exception('Upload failed: $resBody');
-      }
-
-      final uploadData = jsonDecode(resBody);
-      final id = uploadData['id'];
-
-      final submitRes = await http.post(
-        uriSubmit,
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Content-Type': 'application/json',
-        },
-        body: jsonEncode({'id': id}),
-      );
-
-      if (submitRes.statusCode == 200) {
-        final result = jsonDecode(submitRes.body);
-        return "${result["height_cm"]} cm";
-      } else {
-        throw Exception('Submit failed: ${submitRes.body}');
-      }
-    } catch (e) {
-      rethrow;
+    final result = ApiClient.decode(submit);
+    final height = result is Map ? result['height_cm'] : null;
+    if (height == null) {
+      throw const ApiException('Unexpected response from the server.');
     }
+    return '$height cm';
   }
 
+  /// Fetches all measurements of the current user.
+  ///
+  /// Throws [ApiException] on failure.
   Future<List<HeightRecord>> fetchRecords() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
+    final token = await _requireToken();
 
-    if (token == null) throw Exception("Token not found.");
-
-    final response = await http.get(
-      Uri.parse(ApiEndpoints.heightRecords),
-      headers: {'Authorization': 'Bearer $token'},
+    final response = await _client.get(
+      ApiEndpoints.heightRecords,
+      token: token,
     );
+    _ensureSuccess(response, 'Failed to load measurements.');
 
-    if (response.statusCode == 200) {
-      final List<dynamic> data = jsonDecode(response.body);
-      return data.map((item) => HeightRecord.fromJson(item)).toList();
-    } else {
-      throw Exception("Failed to fetch records: ${response.body}");
+    final data = ApiClient.decode(response);
+    if (data is! List) {
+      throw const ApiException('Unexpected response from the server.');
     }
+    return data
+        .whereType<Map<String, dynamic>>()
+        .map(HeightRecord.fromJson)
+        .toList();
+  }
+
+  Future<String> _requireToken() async {
+    final token = await _tokenStorage.read();
+    if (token == null) {
+      throw const ApiException(
+        'Your session has expired. Please log in again.',
+        statusCode: 401,
+      );
+    }
+    return token;
+  }
+
+  void _ensureSuccess(http.Response response, String message) {
+    if (ApiClient.isSuccess(response)) return;
+    // Log the body for debugging but keep server details out of the UI.
+    logger.w('$message (${response.statusCode}): ${response.body}');
+    throw ApiException(message, statusCode: response.statusCode);
   }
 }
